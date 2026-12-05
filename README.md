@@ -1,4 +1,4 @@
-# NLP Resume Parser. Job Description Matcher
+# Resume Parser. Job Description Matcher
 
 ## Setup & Tests
 
