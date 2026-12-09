@@ -91,7 +91,10 @@ def _detect_two_column_split(
 
         left_span = max(ln.y1 for ln in left) - min(ln.y0 for ln in left)
         right_span = max(ln.y1 for ln in right) - min(ln.y0 for ln in right)
-        if min(left_span, right_span) < page_height * 0.15:
+        overlap_y = min(max(ln.y1 for ln in left), max(ln.y1 for ln in right)) - max(
+            min(ln.y0 for ln in left), min(ln.y0 for ln in right)
+        )
+        if min(left_span, right_span) < 35.0 or overlap_y < 20.0:
             continue
 
         score = min(len(left), len(right)) + min(left_chars, right_chars) / 50.0
