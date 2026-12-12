@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NLP Resume Parser & JD Matcher</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --panel-alt: #19223b;
+      --border: #263252;
+      --text: #e6ebf5;
+      --muted: #93a1c2;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --chip-bg: #1e2947;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top right, #172042 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 28px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 16, 32, 0.85);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .brand h1 { margin: 0; font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; }
+    .brand p { margin: 2px 0 0; font-size: 0.82rem; color: var(--muted); }
+    .header-actions { display: flex; gap: 10px; align-items: center; }
+    .status-pill {
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      width: 100%;
+      padding: 11px 16px;
+      font-size: 0.94rem;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    main {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 24px;
+      display: grid;
+      grid-template-columns: 390px 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 0.98rem; color: #f1f5f9; }
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-btn.active { background: var(--panel-alt); color: var(--text); }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 24px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.15s ease;
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .dropzone:hover, .dropzone.dragover { border-color: var(--accent); background: rgba(99, 102, 241, 0.08); }
+    .dropzone .file-name { margin-top: 8px; font-size: 0.84rem; color: #a5b4fc; font-weight: 600; }
+    textarea, select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      color: var(--text);
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 0.86rem;
+      resize: vertical;
+    }
+    textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
+    .error-banner {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      font-size: 0.84rem;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 64px 24px;
+      color: var(--muted);
+    }
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .stat-label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-value { font-size: 1.05rem; font-weight: 700; margin-top: 4px; word-break: break-word; }
+    .match-panel {
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(16, 185, 129, 0.08));
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .score-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .score-pill {
+      background: rgba(11, 16, 32, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .score-num { font-size: 1.35rem; font-weight: 800; color: #a5b4fc; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--panel-alt);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
+    .chip {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--chip-bg);
+      border: 1px solid var(--border);
+      color: #dbeafe;
+    }
+    .chip.ok { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; }
+    .chip.miss { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+    .entry-card {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 15px;
+      margin-bottom: 10px;
+    }
+    .entry-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .entry-title { font-weight: 700; font-size: 0.95rem; }
+    .entry-meta { font-size: 0.82rem; color: var(--muted); }
+    ul.bullets { margin: 8px 0 0; padding-left: 18px; color: #cbd5e1; font-size: 0.86rem; }
+    ul.bullets li { margin-bottom: 4px; }
+    .highlight-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      white-space: pre-wrap;
+      line-height: 1.65;
+      font-size: 0.88rem;
+      max-height: 600px;
+      overflow: auto;
+    }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; font-size: 0.76rem; }
+    .ent { padding: 1px 5px; border-radius: 4px; font-weight: 600; }
+    .ent-PERSON { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
+    .ent-ORG { background: rgba(168, 85, 247, 0.22); color: #d8b4fe; }
+    .ent-GPE, .ent-LOC { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+    .ent-DATE_RANGE, .ent-DATE { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+    .ent-DEGREE { background: rgba(236, 72, 153, 0.22); color: #f9a8d4; }
+    .ent-CERTIFICATION { background: rgba(99, 102, 241, 0.28); color: #c7d2fe; }
+    pre.json-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      overflow: auto;
+      max-height: 600px;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      margin: 0;
+    }
+    .section-block { margin-bottom: 18px; }
+    .section-block h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 8px; }
+    .links-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; font-size: 0.84rem; }
+    .links-row a { color: #93c5fd; text-decoration: none; }
+    .links-row a:hover { text-decoration: underline; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>NLP Resume Parser & Job Matcher</h1>
+      <p>Layout-aware PDF/DOCX/TXT extraction, spaCy NER, skill taxonomy & semantic JD scoring</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn" id="loadSampleBtn" type="button">Load Sample</button>
+      <span class="status-pill" id="healthBadge">API Checking...</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Input Resume & Job Description</h2>
+      <div class="mode-switch">
+        <button class="mode-btn active" id="modeFileBtn" type="button">Upload File</button>
+        <button class="mode-btn" id="modeTextBtn" type="button">Paste Text</button>
+      </div>
+
+      <div id="fileInputWrap">
+        <div class="dropzone" id="dropzone">
+          <div>Drop a <strong>.pdf</strong>, <strong>.docx</strong>, or <strong>.txt</strong> resume here</div>
+          <div style="font-size:0.78rem;color:var(--muted);margin-top:4px;">or click to browse</div>
+          <div class="file-name" id="fileNameLabel">No file selected</div>
+          <input type="file" id="fileInput" accept=".pdf,.docx,.txt" hidden />
+        </div>
+      </div>
+
+      <div id="textInputWrap" class="hidden">
+        <label for="resumeText">Resume Text</label>
+        <textarea id="resumeText" rows="8" placeholder="Paste resume text here..."></textarea>
+      </div>
+
+      <label for="jdText">Target Job Description (optional — enables fit & skill-gap scoring)</label>
+      <textarea id="jdText" rows="6" placeholder="Paste job description requirements here..."></textarea>
+
+      <label for="similarityMethod">Semantic Similarity Backend</label>
+      <select id="similarityMethod">
+        <option value="auto">Auto (Embeddings with TF-IDF fallback)</option>
+        <option value="embeddings">Sentence Embeddings (all-MiniLM-L6-v2)</option>
+        <option value="tfidf">TF-IDF Cosine</option>
+      </select>
+
+      <div style="margin-top: 16px;">
+        <button class="btn btn-primary" id="analyzeBtn" type="button">Analyze Resume</button>
+      </div>
+      <div class="error-banner" id="errorBanner"></div>
+    </section>
+
+    <section class="card" id="resultsCard">
+      <div class="empty-state" id="emptyState">
+        <h2 style="margin-bottom:8px;">Ready to Parse</h2>
+        <p>Upload a resume or click <strong>Load Sample</strong> to inspect extracted entities, structured career history, and JD skill gaps.</p>
+      </div>
+
+      <div id="resultsView" class="hidden">
+        <div class="summary-strip" id="summaryStrip"></div>
+        <div id="matchPanel" class="match-panel hidden"></div>
+
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="structured" type="button">Structured Profile</button>
+          <button class="tab-btn" data-tab="highlighted" type="button">Highlighted Entities</button>
+          <button class="tab-btn" data-tab="json" type="button">Raw JSON</button>
+        </div>
+
+        <div id="tab-structured"></div>
+        <div id="tab-highlighted" class="hidden"></div>
+        <div id="tab-json" class="hidden"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SAMPLE_RESUME = `PRIYA SHARMA
+San Francisco, CA | +1-415-555-0192 | priya.sharma@example.com
+linkedin.com/in/priyasharma | github.com/priyasharma
+
+SUMMARY
+Senior NLP Engineer with 4+ years building production entity extraction, semantic search, and FastAPI microservices.
+
+SKILLS
+Python, spaCy, PyTorch, Hugging Face, FastAPI, Docker, k8s, PostgreSQL, AWS, Git
+
+EXPERIENCE
+Senior NLP Engineer | NovaTech | San Francisco, CA | Jan 2022 - Present
+- Built custom NER and section segmentation pipelines using spaCy and PyTorch.
+- Deployed low-latency REST APIs with FastAPI, Docker, and PostgreSQL.
+
+ML Engineer | DataForge | Jun 2020 - Dec 2021
+- Trained sentence embedding models for semantic document retrieval on AWS.
+
+EDUCATION
+M.S. in Computer Science, UC Berkeley (2018 - 2020)
+GPA: 3.91/4.0
+
+CERTIFICATIONS
+AWS Solutions Architect`;
+
+    const SAMPLE_JD = `Senior NLP & Backend Engineer
+Requirements:
+- 3+ years of experience building NLP and ML production services
+- Strong Python, spaCy, PyTorch, FastAPI, and PostgreSQL
+- Experience deploying containerized APIs with Docker
+Preferred:
+- Kubernetes (k8s), Terraform, and AWS`;
+
+    let inputMode = "file";
+    let selectedFile = null;
+    let lastPayload = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function esc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch("/api/health");
+        const data = await res.json();
+        $("healthBadge").textContent = `API Online · v${data.version}`;
+      } catch {
+        $("healthBadge").textContent = "API Offline";
+        $("healthBadge").style.background = "rgba(239,68,68,0.16)";
+        $("healthBadge").style.color = "#fca5a5";
+      }
+    }
+
+    function setMode(mode) {
+      inputMode = mode;
+      $("modeFileBtn").classList.toggle("active", mode === "file");
+      $("modeTextBtn").classList.toggle("active", mode === "text");
+      $("fileInputWrap").classList.toggle("hidden", mode !== "file");
+      $("textInputWrap").classList.toggle("hidden", mode !== "text");
+    }
+
+    $("modeFileBtn").addEventListener("click", () => setMode("file"));
+    $("modeTextBtn").addEventListener("click", () => setMode("text"));
+
+    const dropzone = $("dropzone");
+    const fileInput = $("fileInput");
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) {
+        selectedFile = e.dataTransfer.files[0];
+        $("fileNameLabel").textContent = selectedFile.name;
+      }
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length) {
+        selectedFile = fileInput.files[0];
+        $("fileNameLabel").textContent = selectedFile.name;
+      }
+    });
+
+    $("loadSampleBtn").addEventListener("click", () => {
+      setMode("text");
+      $("resumeText").value = SAMPLE_RESUME;
+      $("jdText").value = SAMPLE_JD;
+      analyze();
+    });
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        ["structured", "highlighted", "json"].forEach((t) => {
+          $(`tab-${t}`).classList.toggle("hidden", t !== target);
+        });
+      });
+    });
+
+    function showError(msg) {
+      const el = $("errorBanner");
+      if (!msg) {
+        el.style.display = "none";
+        el.textContent = "";
+      } else {
+        el.style.display = "block";
+        el.textContent = msg;
+      }
+    }
+
+    async function analyze() {
+      showError("");
+      const jdText = $("jdText").value.trim();
+      const method = $("similarityMethod").value;
+      const btn = $("analyzeBtn");
+      btn.disabled = true;
+      btn.textContent = "Analyzing...";
+
+      try {
+        let res;
+        if (inputMode === "file") {
+          if (!selectedFile) {
+            throw new Error("Please select a .pdf, .docx, or .txt resume file (or switch to Paste Text).");
+          }
+          const form = new FormData();
+          form.append("file", selectedFile);
+          if (jdText) {
+            form.append("jd_text", jdText);
+            form.append("similarity_method", method);
+            res = await fetch("/api/match", { method: "POST", body: form });
+          } else {
+            res = await fetch("/api/parse", { method: "POST", body: form });
+          }
+        } else {
+          const text = $("resumeText").value.trim();
+          if (!text) {
+            throw new Error("Please paste resume text before analyzing.");
+          }
+          res = await fetch("/api/analyze-text", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text,
+              jd_text: jdText || null,
+              similarity_method: method,
+            }),
+          });
+        }
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Request failed.");
+        }
+        lastPayload = data;
+        renderResults(data);
+      } catch (err) {
+        showError(err.message || "Unexpected error during analysis.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Analyze Resume";
+      }
+    }
+
+    $("analyzeBtn").addEventListener("click", analyze);
+
+    function renderSummaryStrip(parsed) {
+      const c = parsed.contact || {};
+      const conf = parsed.confidence_scores?.overall ?? 0;
+      $("summaryStrip").innerHTML = `
+        <div class="stat-box">
+          <div class="stat-label">Candidate</div>
+          <div class="stat-value">${esc(c.full_name || "Unknown")}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Email</div>
+          <div class="stat-value" style="font-size:0.9rem;">${esc(c.email || "—")}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Experience</div>
+          <div class="stat-value">${parsed.total_experience_years.toFixed(1)} yrs</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Extracted Skills</div>
+          <div class="stat-value">${(parsed.skills || []).length}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Parser Confidence</div>
+          <div class="stat-value">${Math.round(conf * 100)}%</div>
+        </div>
+      `;
+    }
+
+    function renderMatchPanel(match) {
+      const panel = $("matchPanel");
+      if (!match) {
+        panel.classList.add("hidden");
+        panel.innerHTML = "";
+        return;
+      }
+      panel.classList.remove("hidden");
+      panel.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h2 style="margin:0;">Job Description Fit Report</h2>
+          <span class="chip">${esc(match.similarity_method)}</span>
+        </div>
+        <div class="score-grid">
+          <div class="score-pill"><div class="stat-label">Overall Fit</div><div class="score-num">${match.overall_score.toFixed(1)}</div></div>
+          <div class="score-pill"><div class="stat-label">Skill Coverage</div><div class="score-num">${match.skill_score.toFixed(1)}%</div></div>
+          <div class="score-pill"><div class="stat-label">Semantic Fit</div><div class="score-num">${match.semantic_score.toFixed(1)}%</div></div>
+          <div class="score-pill"><div class="stat-label">Experience</div><div class="score-num">${match.experience_score.toFixed(1)}%</div></div>
+        </div>
+        <p style="margin:6px 0 10px;font-size:0.86rem;color:#cbd5e1;">${esc(match.summary)}</p>
+        <div class="section-block" style="margin-bottom:10px;">
+          <h3>Matched Skills</h3>
+          <div class="chip-wrap">${(match.matched_skills || []).map((s) => `<span class="chip ok">${esc(s)}</span>`).join("") || '<span class="entry-meta">None</span>'}</div>
+        </div>
+        <div class="section-block" style="margin-bottom:0;">
+          <h3>Missing JD Skills</h3>
+          <div class="chip-wrap">${(match.missing_skills || []).map((s) => `<span class="chip miss">${esc(s)}</span>`).join("") || '<span class="entry-meta">None</span>'}</div>
+        </div>
+      `;
+    }
+
+    function renderStructured(parsed) {
+      const c = parsed.contact || {};
+      const links = [
+        c.linkedin ? `<a href="${esc(c.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>` : "",
+        c.github ? `<a href="${esc(c.github)}" target="_blank" rel="noopener">GitHub</a>` : "",
+        c.portfolio ? `<a href="${esc(c.portfolio)}" target="_blank" rel="noopener">Portfolio</a>` : "",
+      ].filter(Boolean).join("");
+
+      const groupedSkills = {};
+      for (const sk of parsed.skills || []) {
+        groupedSkills[sk.category] = groupedSkills[sk.category] || [];
+        groupedSkills[sk.category].push(sk.canonical_name);
+      }
+
+      const skillsHtml = Object.entries(groupedSkills).map(([cat, names]) => `
+        <div style="margin-bottom:10px;">
+          <div class="entry-meta" style="margin-bottom:4px;">${esc(cat)}</div>
+          <div class="chip-wrap">${names.map((n) => `<span class="chip">${esc(n)}</span>`).join("")}</div>
+        </div>
+      `).join("") || '<div class="entry-meta">No skills extracted.</div>';
+
+      const expHtml = (parsed.experience || []).map((e) => `
+        <div class="entry-card">
+          <div class="entry-head">
+            <div class="entry-title">${esc(e.title || "Role")}${e.company ? ` · ${esc(e.company)}` : ""}</div>
+            <div class="entry-meta">${esc(e.start_date || "?")} – ${esc(e.end_date || (e.is_current ? "Present" : "?"))}${e.location ? ` · ${esc(e.location)}` : ""}</div>
+          </div>
+          ${(e.bullets || []).length ? `<ul class="bullets">${e.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}
+          ${(e.extracted_skills || []).length ? `<div class="chip-wrap" style="margin-top:8px;">${e.extracted_skills.map((s) => `<span class="chip">${esc(s)}</span>`).join("")}</div>` : ""}
+        </div>
+      `).join("") || '<div class="entry-meta">No experience entries detected.</div>';
+
+      const eduHtml = (parsed.education || []).map((ed) => `
+        <div class="entry-card">
+          <div class="entry-head">
+            <div class="entry-title">${esc([ed.degree, ed.field_of_study].filter(Boolean).join(" in ") || "Education")}</div>
+            <div class="entry-meta">${esc([ed.start_date, ed.end_date].filter(Boolean).join(" – ") || "")}${ed.gpa ? ` · GPA ${esc(ed.gpa)}` : ""}</div>
+          </div>
+          ${ed.institution ? `<div class="entry-meta" style="margin-top:4px;">${esc(ed.institution)}</div>` : ""}
+        </div>
+      `).join("") || '<div class="entry-meta">No education entries detected.</div>';
+
+      const warningsHtml = (parsed.parsing_warnings || []).length
+        ? `<div class="section-block"><h3>Warnings</h3><ul class="bullets">${parsed.parsing_warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>`
+        : "";
+
+      $("tab-structured").innerHTML = `
+        <div class="section-block">
+          <h3>Contact & Links</h3>
+          <div class="entry-meta">${esc([c.phone, c.location].filter(Boolean).join(" · ") || "No phone/location detected")}</div>
+          ${links ? `<div class="links-row">${links}</div>` : ""}
+        </div>
+        ${parsed.summary ? `<div class="section-block"><h3>Summary</h3><div class="entry-card">${esc(parsed.summary)}</div></div>` : ""}
+        <div class="section-block"><h3>Skills</h3>${skillsHtml}</div>
+        <div class="section-block"><h3>Experience</h3>${expHtml}</div>
+        <div class="section-block"><h3>Education</h3>${eduHtml}</div>
+        ${(parsed.certifications || []).length ? `<div class="section-block"><h3>Certifications</h3><div class="chip-wrap">${parsed.certifications.map((cert) => `<span class="chip">${esc(cert)}</span>`).join("")}</div></div>` : ""}
+        ${warningsHtml}
+      `;
+    }
+
+    function renderHighlighted(parsed) {
+      const text = parsed.normalized_text || "";
+      const spans = [...(parsed.entities || [])].sort((a, b) => a.start_char - b.start_char || (b.end_char - b.start_char) - (a.end_char - a.start_char));
+      let cursor = 0;
+      let html = "";
+
+      for (const sp of spans) {
+        if (sp.start_char < cursor || sp.end_char > text.length) continue;
+        if (sp.start_char > cursor) {
+          html += esc(text.slice(cursor, sp.start_char));
+        }
+        const chunk = text.slice(sp.start_char, sp.end_char);
+        html += `<mark class="ent ent-${esc(sp.label)}" title="${esc(sp.label)} (${esc(sp.source)})">${esc(chunk)}</mark>`;
+        cursor = sp.end_char;
+      }
+      if (cursor < text.length) {
+        html += esc(text.slice(cursor));
+      }
+
+      $("tab-highlighted").innerHTML = `
+        <div class="legend">
+          <span class="ent ent-PERSON">PERSON</span>
+          <span class="ent ent-ORG">ORG</span>
+          <span class="ent ent-GPE">GPE/LOC</span>
+          <span class="ent ent-DATE_RANGE">DATE_RANGE</span>
+          <span class="ent ent-DEGREE">DEGREE</span>
+          <span class="ent ent-CERTIFICATION">CERTIFICATION</span>
+        </div>
+        <div class="highlight-box">${html || esc(text)}</div>
+      `;
+    }
+
+    function renderJsonTab(data) {
+      const formatted = JSON.stringify(data, null, 2);
+      $("tab-json").innerHTML = `
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <button class="btn" id="copyJsonBtn" type="button">Copy JSON</button>
+          <button class="btn" id="downloadJsonBtn" type="button">Download .json</button>
+        </div>
+        <pre class="json-box">${esc(formatted)}</pre>
+      `;
+      $("copyJsonBtn").addEventListener("click", async () => {
+        await navigator.clipboard.writeText(formatted);
+        $("copyJsonBtn").textContent = "Copied!";
+        setTimeout(() => { $("copyJsonBtn").textContent = "Copy JSON"; }, 1200);
+      });
+      $("downloadJsonBtn").addEventListener("click", () => {
+        const blob = new Blob([formatted], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "parsed_resume.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+    }
+
+    function renderResults(data) {
+      $("emptyState").classList.add("hidden");
+      $("resultsView").classList.remove("hidden");
+      renderSummaryStrip(data.parsed);
+      renderMatchPanel(data.match || null);
+      renderStructured(data.parsed);
+      renderHighlighted(data.parsed);
+      renderJsonTab(data);
+    }
+
+    checkHealth();
+  </script>
+</body>
+</html>
