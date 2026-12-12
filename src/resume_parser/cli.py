@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Optional
 
 import typer
+import uvicorn
 from rich.console import Console
 from rich.table import Table
 
@@ -20,32 +20,6 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 console = Console()
-
-
-class _HealthHandler(BaseHTTPRequestHandler):
-    def do_GET(self) -> None:
-        if self.path == "/health":
-            payload = b'{"status":"ok","mode":"cli-health-preview"}'
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
-            return
-        self.send_response(404)
-        self.end_headers()
-
-    def log_message(self, format: str, *args: object) -> None:
-        return
-
-
-def _serve_health_preview(host: str, port: int) -> None:
-    server = HTTPServer((host, port), _HealthHandler)
-    console.print(f"Health preview listening at http://{host}:{port}/health (Ctrl+C to stop)")
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        server.server_close()
 
 
 @app.command()
@@ -105,9 +79,10 @@ def match(
 def serve(
     host: str = typer.Option("127.0.0.1", "--host", help="Bind address."),
     port: int = typer.Option(8000, "--port", help="Port number."),
+    reload: bool = typer.Option(False, "--reload", help="Enable auto-reload for development."),
 ) -> None:
-    """Start the local preview server."""
-    _serve_health_preview(host, port)
+    """Start the FastAPI web server and interactive UI."""
+    uvicorn.run("resume_parser.api.app:app", host=host, port=port, reload=reload)
 
 
 if __name__ == "__main__":
