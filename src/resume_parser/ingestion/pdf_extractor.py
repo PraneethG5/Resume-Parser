@@ -144,6 +144,9 @@ def _extract_with_pypdf(source: str | Path | bytes) -> tuple[list[TextLine], int
     return lines, len(reader.pages)
 
 
+_MAX_PDF_PAGES = 40
+
+
 def extract_pdf(source: str | Path | bytes, filename: str | None = None) -> ExtractedDocument:
     """Extract layout-aware lines and styling metadata from a PDF file or bytes."""
     warnings: list[str] = []
@@ -158,7 +161,11 @@ def extract_pdf(source: str | Path | bytes, filename: str | None = None) -> Extr
     page_count = len(doc)
 
     try:
+        if page_count > _MAX_PDF_PAGES:
+            warnings.append(f"PDF has {page_count} pages; truncated to first {_MAX_PDF_PAGES} pages.")
         for page_idx, page in enumerate(doc, start=1):
+            if page_idx > _MAX_PDF_PAGES:
+                break
             page_dict = page.get_text("dict")
             page_lines: list[TextLine] = []
 

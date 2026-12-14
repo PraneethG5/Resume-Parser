@@ -8,7 +8,7 @@ import pymupdf
 from docx import Document
 from fastapi.testclient import TestClient
 
-from resume_parser.api import app
+from resume_parser.api import app, create_app
 
 client = TestClient(app)
 
@@ -17,12 +17,15 @@ def test_ui_and_health_endpoints() -> None:
     root_res = client.get("/")
     assert root_res.status_code == 200
     assert "NLP Resume Parser" in root_res.text
+    assert root_res.headers["x-content-type-options"] == "nosniff"
+    assert root_res.headers["x-frame-options"] == "DENY"
 
     health_res = client.get("/api/health")
     assert health_res.status_code == 200
     body = health_res.json()
     assert body["status"] == "ok"
     assert ".pdf" in body["supported_extensions"]
+    assert body["limits"]["max_upload_mb"] == 10
 
 
 def test_api_parse_pdf_and_docx_uploads() -> None:
@@ -114,3 +117,44 @@ def test_api_match_and_analyze_text_endpoints() -> None:
     text_payload = res_text.json()
     assert text_payload["parsed"]["contact"]["full_name"] == "Elena Rostova"
     assert text_payload["match"]["skill_score"] == 100.0
+
+
+def test_api_security_validation_and_rate_limiting() -> None:
+    spoofed_pdf = client.post(
+        "/api/parse",
+        files={"file": ("../../evil.pdf", b"not-a-real-pdf-binary", "application/pdf")},
+    )
+    assert spoofed_pdf.status_code == 400
+
+    spoofed_docx = client.post(
+        "/api/parse",
+        files={"file": ("resume.docx", b"not-a-zip", "application/octet-stream")},
+    )
+    assert spoofed_docx.status_code == 400
+
+    binary_txt = client.post(
+        "/api/parse",
+        files={"file": ("resume.txt", b"hello\x00world", "text/plain")},
+    )
+    assert binary_txt.status_code == 400
+
+    oversized_upload = client.post(
+        "/api/parse",
+        files={"file": ("big.txt", b"a" * (10 * 1024 * 1024 + 100), "text/plain")},
+    )
+    assert oversized_upload.status_code == 413
+
+    blank_text = client.post("/api/analyze-text", json={"text": "   \n  "})
+    assert blank_text.status_code == 422
+
+    limited_client = TestClient(create_app(rate_limit=2, rate_window_seconds=60, global_cap=10))
+    payload = {"text": "Alex Rivera\nalex@example.com\nSKILLS\nPython"}
+    assert limited_client.post("/api/analyze-text", json=payload).status_code == 200
+    assert limited_client.post("/api/analyze-text", json=payload).status_code == 200
+    blocked = limited_client.post("/api/analyze-text", json=payload)
+    assert blocked.status_code == 429
+    assert "retry-after" in blocked.headers
+
+    capped_client = TestClient(create_app(rate_limit=50, rate_window_seconds=60, global_cap=1))
+    assert capped_client.post("/api/analyze-text", json=payload).status_code == 200
+    assert capped_client.post("/api/analyze-text", json=payload).status_code == 429

@@ -390,6 +390,15 @@ Preferred:
         .replace(/'/g, "&#39;");
     }
 
+    function safeHref(url) {
+      try {
+        const parsed = new URL(String(url ?? ""));
+        return (parsed.protocol === "https:" || parsed.protocol === "http:") ? parsed.href : null;
+      } catch {
+        return null;
+      }
+    }
+
     async function checkHealth() {
       try {
         const res = await fetch("/api/health");
@@ -580,9 +589,9 @@ Preferred:
     function renderStructured(parsed) {
       const c = parsed.contact || {};
       const links = [
-        c.linkedin ? `<a href="${esc(c.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>` : "",
-        c.github ? `<a href="${esc(c.github)}" target="_blank" rel="noopener">GitHub</a>` : "",
-        c.portfolio ? `<a href="${esc(c.portfolio)}" target="_blank" rel="noopener">Portfolio</a>` : "",
+        safeHref(c.linkedin) ? `<a href="${esc(safeHref(c.linkedin))}" target="_blank" rel="noopener noreferrer">LinkedIn</a>` : "",
+        safeHref(c.github) ? `<a href="${esc(safeHref(c.github))}" target="_blank" rel="noopener noreferrer">GitHub</a>` : "",
+        safeHref(c.portfolio) ? `<a href="${esc(safeHref(c.portfolio))}" target="_blank" rel="noopener noreferrer">Portfolio</a>` : "",
       ].filter(Boolean).join("");
 
       const groupedSkills = {};
